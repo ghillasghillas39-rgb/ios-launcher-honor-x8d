@@ -96,9 +96,11 @@ private fun IosLauncherRoot(activity: ComponentActivity) {
     var lockScreenEnabled by remember { mutableStateOf(LauncherPrefs.isLockScreenEnabled(context)) }
     var dynamicIslandEnabled by remember { mutableStateOf(LauncherPrefs.isDynamicIslandEnabled(context)) }
     var showLabels by remember { mutableStateOf(LauncherPrefs.isShowLabels(context)) }
-    var status by remember { mutableStateOf(SystemHelper.readSystemStatus(context, SystemStatus())) }
-    var overlay by remember { mutableStateOf(LauncherOverlay.LOCK_SCREEN) }
+    var status by remember { mutableStateOf(SystemStatus(brightness = SystemHelper.readSystemBrightness(context))) }
+    var overlay by remember { mutableStateOf(LauncherOverlay.NONE) }
     var hasNotifPermission by remember { mutableStateOf(IosNotificationListener.isPermissionGranted(context)) }
+    var isDefaultLauncher by remember { mutableStateOf(SystemHelper.isDefaultLauncher(context)) }
+    var canWriteSettings by remember { mutableStateOf(SystemHelper.canWriteSettings(context)) }
 
     val notifications by IosNotificationListener.notifications.collectAsState()
     val bannerNotification by IosNotificationListener.latestBanner.collectAsState()
@@ -111,12 +113,21 @@ private fun IosLauncherRoot(activity: ComponentActivity) {
         }
     }
 
-    // Periodically refresh battery / network / notification permission state
+    // Periodically refresh system status on IO thread (zero Main-thread stutter)
     LaunchedEffect(Unit) {
         while (true) {
-            status = SystemHelper.readSystemStatus(context, status)
-            hasNotifPermission = IosNotificationListener.isPermissionGranted(context)
-            delay(4000L)
+            val fresh = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                Triple(
+                    SystemHelper.readSystemStatus(context, status),
+                    IosNotificationListener.isPermissionGranted(context),
+                    SystemHelper.isDefaultLauncher(context) to SystemHelper.canWriteSettings(context)
+                )
+            }
+            status = fresh.first.copy(brightness = status.brightness)
+            hasNotifPermission = fresh.second
+            isDefaultLauncher = fresh.third.first
+            canWriteSettings = fresh.third.second
+            delay(5000L)
         }
     }
 
@@ -130,7 +141,7 @@ private fun IosLauncherRoot(activity: ComponentActivity) {
 
     // Back button closes overlays; never exits the launcher
     BackHandler {
-        if (overlay != LauncherOverlay.NONE && overlay != LauncherOverlay.LOCK_SCREEN) {
+        if (overlay != LauncherOverlay.NONE) {
             overlay = LauncherOverlay.NONE
         }
     }
@@ -162,6 +173,8 @@ private fun IosLauncherRoot(activity: ComponentActivity) {
             bannerNotification = if (overlay == LauncherOverlay.NONE) bannerNotification else null,
             showDynamicIsland = dynamicIslandEnabled,
             showLabels = showLabels,
+            isDefaultLauncher = isDefaultLauncher,
+            onSetDefaultLauncher = { SystemHelper.openHomeLauncherPicker(context) },
             onAppClick = handleAppClick,
             onPullDownNotifications = { overlay = LauncherOverlay.NOTIFICATION_CENTER },
             onPullDownControlCenter = { overlay = LauncherOverlay.CONTROL_CENTER },
@@ -231,7 +244,7 @@ private fun IosLauncherRoot(activity: ComponentActivity) {
                 onToggleDnd = { status = status.copy(isDndOn = !status.isDndOn) },
                 onBrightnessChange = { frac ->
                     status = status.copy(brightness = frac)
-                    SystemHelper.setWindowBrightness(activity, frac)
+                    SystemHelper.setSystemBrightness(context, activity, frac)
                 },
                 onVolumeChange = { frac ->
                     status = status.copy(volume = frac)
@@ -268,6 +281,7 @@ private fun IosLauncherRoot(activity: ComponentActivity) {
                 dynamicIslandEnabled = dynamicIslandEnabled,
                 showLabels = showLabels,
                 hasNotificationPermission = hasNotifPermission,
+                canWriteSettings = canWriteSettings,
                 onSelectWallpaper = {
                     wallpaper = it
                     LauncherPrefs.setWallpaper(context, it)
@@ -286,6 +300,7 @@ private fun IosLauncherRoot(activity: ComponentActivity) {
                 },
                 onSetDefaultLauncher = { SystemHelper.openHomeLauncherPicker(context) },
                 onGrantNotificationAccess = { SystemHelper.openNotificationListenerSettings(context) },
+                onGrantWriteSettings = { SystemHelper.openWriteSettingsPermission(context) },
                 onPreviewLockScreen = { overlay = LauncherOverlay.LOCK_SCREEN },
                 onOpenSystemSettings = { SystemHelper.openAppSettings(context) },
                 onClose = { overlay = LauncherOverlay.NONE }

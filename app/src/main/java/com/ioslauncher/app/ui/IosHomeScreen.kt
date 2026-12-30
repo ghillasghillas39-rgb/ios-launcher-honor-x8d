@@ -65,6 +65,8 @@ fun IosHomeScreen(
     bannerNotification: IosNotification?,
     showDynamicIsland: Boolean,
     showLabels: Boolean,
+    isDefaultLauncher: Boolean,
+    onSetDefaultLauncher: () -> Unit,
     onAppClick: (AppInfo) -> Unit,
     onPullDownNotifications: () -> Unit,
     onPullDownControlCenter: () -> Unit,
@@ -73,6 +75,8 @@ fun IosHomeScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val badgeCounts = remember(notifications) { notificationBadgeMap(notifications) }
+
     val dockApps = remember(apps) {
         val preferred = listOf("dialer", "phone", "mms", "message", "chrome", "browser", "camera", "whatsapp")
         val picked = mutableListOf<AppInfo>()
@@ -144,9 +148,32 @@ fun IosHomeScreen(
                 onRightSideClick = onPullDownControlCenter
             )
 
+            // Subtle banner ONLY if not yet set as default Home launcher on Honor X8d
+            if (!isDefaultLauncher) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(IosColors.SystemBlue.copy(alpha = 0.88f))
+                        .clickable { onSetDefaultLauncher() }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "اضغط هنا لتعيين iOS Launcher كشاشة رئيسية افتراضية",
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
             // Main horizontal pager (Home pages + App Library)
             HorizontalPager(
                 state = pagerState,
+                beyondViewportPageCount = 1,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -163,7 +190,7 @@ fun IosHomeScreen(
                             IosAppGrid(
                                 apps = page0Apps,
                                 showLabels = showLabels,
-                                badgeCounts = notificationBadgeMap(notifications),
+                                badgeCounts = badgeCounts,
                                 onAppClick = onAppClick,
                                 modifier = Modifier.weight(1f)
                             )
@@ -183,7 +210,7 @@ fun IosHomeScreen(
                         IosAppGrid(
                             apps = pageApps,
                             showLabels = showLabels,
-                            badgeCounts = notificationBadgeMap(notifications),
+                            badgeCounts = badgeCounts,
                             onAppClick = onAppClick,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -287,7 +314,7 @@ fun IosHomeScreen(
                             app = app,
                             iconSize = 58.dp,
                             showLabel = false,
-                            badgeCount = notifications.count { it.packageName == app.packageName },
+                            badgeCount = badgeCounts[app.packageName] ?: 0,
                             onClick = { onAppClick(app) }
                         )
                     }
@@ -312,22 +339,36 @@ fun IosAppGrid(
     onAppClick: (AppInfo) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(4),
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-        userScrollEnabled = false
+    val rows = remember(apps) { apps.chunked(4) }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        items(apps, key = { "${it.packageName}:${it.activityName}" }) { app ->
-            IosAppIconTile(
-                app = app,
-                iconSize = 60.dp,
-                showLabel = showLabels,
-                badgeCount = badgeCounts[app.packageName] ?: 0,
-                onClick = { onAppClick(app) }
-            )
+        rows.forEach { rowApps ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowApps.forEach { app ->
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        IosAppIconTile(
+                            app = app,
+                            iconSize = 60.dp,
+                            showLabel = showLabels,
+                            badgeCount = badgeCounts[app.packageName] ?: 0,
+                            onClick = { onAppClick(app) }
+                        )
+                    }
+                }
+                repeat(4 - rowApps.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
         }
     }
 }
@@ -350,7 +391,6 @@ fun IosAppIconTile(
             Box(
                 modifier = Modifier
                     .size(iconSize)
-                    .shadow(elevation = 6.dp, shape = IosIconShape, clip = false)
                     .clip(IosIconShape)
                     .background(
                         when {

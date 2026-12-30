@@ -117,6 +117,67 @@ object SystemHelper {
         )
     }
 
+    fun isDefaultLauncher(context: Context): Boolean {
+        return try {
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val ri = context.packageManager.resolveActivity(intent, 0)
+            ri?.activityInfo?.packageName == context.packageName
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun canWriteSettings(context: Context): Boolean {
+        return Settings.System.canWrite(context)
+    }
+
+    fun openWriteSettingsPermission(context: Context) {
+        try {
+            val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
+                data = android.net.Uri.parse("package:${context.packageName}")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun readSystemBrightness(context: Context): Float {
+        return try {
+            val b = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 180)
+            (b / 255f).coerceIn(0.05f, 1f)
+        } catch (_: Exception) {
+            0.72f
+        }
+    }
+
+    fun setSystemBrightness(context: Context, activity: Activity?, fraction: Float) {
+        val clamped = fraction.coerceIn(0.05f, 1f)
+        if (Settings.System.canWrite(context)) {
+            try {
+                Settings.System.putInt(
+                    context.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                )
+                Settings.System.putInt(
+                    context.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS,
+                    (clamped * 255f).toInt().coerceIn(10, 255)
+                )
+            } catch (_: Exception) {
+            }
+        }
+        val window = activity?.window ?: return
+        val lp = window.attributes
+        lp.screenBrightness = if (Settings.System.canWrite(context)) {
+            android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        } else {
+            clamped
+        }
+        window.attributes = lp
+    }
+
     fun toggleFlashlight(context: Context, turnOn: Boolean): Boolean {
         return try {
             val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -135,11 +196,16 @@ object SystemHelper {
         window.attributes = lp
     }
 
+    private var lastAppliedVolumeStep: Int = -1
+
     fun setMediaVolume(context: Context, fraction: Float) {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val target = (fraction.coerceIn(0f, 1f) * max).toInt()
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        if (target != lastAppliedVolumeStep) {
+            lastAppliedVolumeStep = target
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        }
     }
 
     fun launchApp(context: Context, app: AppInfo) {

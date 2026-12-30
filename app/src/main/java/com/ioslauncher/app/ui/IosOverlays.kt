@@ -171,12 +171,14 @@ fun IosLauncherSettingsOverlay(
     dynamicIslandEnabled: Boolean,
     showLabels: Boolean,
     hasNotificationPermission: Boolean,
+    canWriteSettings: Boolean,
     onSelectWallpaper: (WallpaperStyle) -> Unit,
     onToggleLockScreen: (Boolean) -> Unit,
     onToggleDynamicIsland: (Boolean) -> Unit,
     onToggleShowLabels: (Boolean) -> Unit,
     onSetDefaultLauncher: () -> Unit,
     onGrantNotificationAccess: () -> Unit,
+    onGrantWriteSettings: () -> Unit,
     onPreviewLockScreen: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     onClose: () -> Unit
@@ -234,6 +236,14 @@ fun IosLauncherSettingsOverlay(
                     title = "Real Notifications",
                     subtitle = if (hasNotificationPermission) "Connected" else "Tap to enable access",
                     onClick = onGrantNotificationAccess
+                )
+                SettingsDivider()
+                SettingsRow(
+                    icon = Icons.Rounded.Settings,
+                    iconBg = if (canWriteSettings) IosColors.SystemGreen else IosColors.SystemOrange,
+                    title = "System Brightness Control",
+                    subtitle = if (canWriteSettings) "Enabled" else "Tap to allow full phone brightness",
+                    onClick = onGrantWriteSettings
                 )
                 SettingsDivider()
                 SettingsRow(
