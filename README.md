@@ -3,7 +3,7 @@
 تطبيق لانشر أندرويد (Kotlin + Jetpack Compose) مستوحى من واجهة **iOS 18**، مصمم لهاتف **Honor X8d**.
 
 ## التحميل المباشر (APK)
-حمّل أحدث نسخة من صفحة **[Releases](https://github.com/ghillasghillas39-rgb/ios-launcher-honor-x8d/releases/latest)** وثبّت ملف `iOS-Launcher-HonorX8d.apk`.
+حمّل ملف التطبيق مباشرة: **[iOS-Launcher-HonorX8d.apk](https://github.com/ghillasghillas39-rgb/ios-launcher-honor-x8d/raw/main/release/iOS-Launcher-HonorX8d.apk)** (`16 MB`).
 
 ## المميزات
 - **شاشة قفل (iOS 18 Lock Screen):** ساعة وتاريخ بتنسيق iOS، إشعارات، أزرار الكشاف والكاميرا، وسحب للأعلى لفتح الشاشة.
