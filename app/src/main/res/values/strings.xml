@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">iOS Launcher</string>
+    <string name="notification_service_label">iOS Launcher Notifications</string>
+</resources>
