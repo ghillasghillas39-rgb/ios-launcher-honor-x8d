@@ -106,6 +106,12 @@ object SystemHelper {
             false
         }
 
+        val isSilent = try {
+            audio?.ringerMode != AudioManager.RINGER_MODE_NORMAL
+        } catch (_: Exception) {
+            false
+        }
+
         return current.copy(
             batteryLevel = batteryPct,
             isCharging = isCharging,
@@ -113,8 +119,42 @@ object SystemHelper {
             isCellularConnected = hasCellular || !airplane,
             isBluetoothEnabled = btEnabled,
             isAirplaneMode = airplane,
+            isSilentMode = isSilent,
             volume = volumeFrac
         )
+    }
+
+    fun getCurrentMediaInfo(context: Context): com.ioslauncher.app.model.MediaInfo {
+        return try {
+            val msm = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
+                ?: return com.ioslauncher.app.model.MediaInfo()
+            val component = ComponentName(context, com.ioslauncher.app.service.IosNotificationListener::class.java)
+            val controllers = msm.getActiveSessions(component)
+            val active = controllers.firstOrNull {
+                it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
+            } ?: controllers.firstOrNull()
+
+            if (active != null) {
+                val meta = active.metadata
+                val title = meta?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)
+                    ?: meta?.getString(android.media.MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+                    ?: "Active Media"
+                val artist = meta?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST)
+                    ?: meta?.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+                    ?: ""
+                val playing = active.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
+                com.ioslauncher.app.model.MediaInfo(
+                    title = title,
+                    artist = artist,
+                    isPlaying = playing,
+                    hasActiveSession = true
+                )
+            } else {
+                com.ioslauncher.app.model.MediaInfo()
+            }
+        } catch (_: Exception) {
+            com.ioslauncher.app.model.MediaInfo()
+        }
     }
 
     fun isDefaultLauncher(context: Context): Boolean {
@@ -285,6 +325,73 @@ object SystemHelper {
         try {
             context.startActivity(Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Exception) {
+        }
+    }
+
+    fun toggleSilentMode(context: Context): Boolean {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        return try {
+            val isCurrentlySilent = audio.ringerMode != AudioManager.RINGER_MODE_NORMAL
+            audio.ringerMode = if (isCurrentlySilent) {
+                AudioManager.RINGER_MODE_NORMAL
+            } else {
+                AudioManager.RINGER_MODE_VIBRATE
+            }
+            !isCurrentlySilent
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun sendMediaKey(context: Context, keyCode: Int) {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val down = android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, keyCode)
+        val up = android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, keyCode)
+        audio.dispatchMediaKeyEvent(down)
+        audio.dispatchMediaKeyEvent(up)
+    }
+
+    fun openCalculator(context: Context) {
+        try {
+            val intent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_APP_CALCULATOR)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(context, "Calculator not found", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openAlarms(context: Context) {
+        try {
+            val intent = Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(context, "Clock app not found", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openBatterySettings(context: Context) {
+        try {
+            val intent = Intent(Intent.ACTION_POWER_USAGE_SUMMARY).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            openAppSettings(context)
+        }
+    }
+
+    fun openCastSettings(context: Context) {
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_CAST_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+            openAppSettings(context)
         }
     }
 

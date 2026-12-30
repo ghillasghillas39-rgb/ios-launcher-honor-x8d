@@ -101,6 +101,7 @@ private fun IosLauncherRoot(activity: ComponentActivity) {
     var hasNotifPermission by remember { mutableStateOf(IosNotificationListener.isPermissionGranted(context)) }
     var isDefaultLauncher by remember { mutableStateOf(SystemHelper.isDefaultLauncher(context)) }
     var canWriteSettings by remember { mutableStateOf(SystemHelper.canWriteSettings(context)) }
+    var mediaInfo by remember { mutableStateOf(com.ioslauncher.app.model.MediaInfo()) }
 
     val notifications by IosNotificationListener.notifications.collectAsState()
     val bannerNotification by IosNotificationListener.latestBanner.collectAsState()
@@ -113,21 +114,25 @@ private fun IosLauncherRoot(activity: ComponentActivity) {
         }
     }
 
-    // Periodically refresh system status on IO thread (zero Main-thread stutter)
+    // Periodically refresh system status & live media info on IO thread (zero Main-thread stutter)
     LaunchedEffect(Unit) {
         while (true) {
             val fresh = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                Triple(
+                arrayOf(
                     SystemHelper.readSystemStatus(context, status),
                     IosNotificationListener.isPermissionGranted(context),
-                    SystemHelper.isDefaultLauncher(context) to SystemHelper.canWriteSettings(context)
+                    SystemHelper.isDefaultLauncher(context),
+                    SystemHelper.canWriteSettings(context),
+                    SystemHelper.getCurrentMediaInfo(context)
                 )
             }
-            status = fresh.first.copy(brightness = status.brightness)
-            hasNotifPermission = fresh.second
-            isDefaultLauncher = fresh.third.first
-            canWriteSettings = fresh.third.second
-            delay(5000L)
+            @Suppress("UNCHECKED_CAST")
+            status = (fresh[0] as SystemStatus).copy(brightness = status.brightness)
+            hasNotifPermission = fresh[1] as Boolean
+            isDefaultLauncher = fresh[2] as Boolean
+            canWriteSettings = fresh[3] as Boolean
+            mediaInfo = fresh[4] as com.ioslauncher.app.model.MediaInfo
+            delay(3500L)
         }
     }
 
@@ -235,6 +240,7 @@ private fun IosLauncherRoot(activity: ComponentActivity) {
         ) {
             IosControlCenterOverlay(
                 status = status,
+                mediaInfo = mediaInfo,
                 onClose = { overlay = LauncherOverlay.NONE },
                 onToggleWifi = { SystemHelper.openWifiSettings(context) },
                 onToggleBluetooth = { SystemHelper.openBluetoothSettings(context) },
@@ -242,6 +248,10 @@ private fun IosLauncherRoot(activity: ComponentActivity) {
                 onToggleFlashlight = toggleFlashlight,
                 onToggleRotation = { status = status.copy(isRotationLocked = !status.isRotationLocked) },
                 onToggleDnd = { status = status.copy(isDndOn = !status.isDndOn) },
+                onToggleSilent = {
+                    val nowSilent = SystemHelper.toggleSilentMode(context)
+                    status = status.copy(isSilentMode = nowSilent)
+                },
                 onBrightnessChange = { frac ->
                     status = status.copy(brightness = frac)
                     SystemHelper.setSystemBrightness(context, activity, frac)
@@ -250,7 +260,21 @@ private fun IosLauncherRoot(activity: ComponentActivity) {
                     status = status.copy(volume = frac)
                     SystemHelper.setMediaVolume(context, frac)
                 },
+                onMediaAction = { keyCode ->
+                    SystemHelper.sendMediaKey(context, keyCode)
+                    mediaInfo = mediaInfo.copy(
+                        isPlaying = if (keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                            !mediaInfo.isPlaying
+                        } else {
+                            mediaInfo.isPlaying
+                        }
+                    )
+                },
                 onOpenCamera = { SystemHelper.openCamera(context) },
+                onOpenCalculator = { SystemHelper.openCalculator(context) },
+                onOpenAlarms = { SystemHelper.openAlarms(context) },
+                onOpenBattery = { SystemHelper.openBatterySettings(context) },
+                onOpenCast = { SystemHelper.openCastSettings(context) },
                 onOpenSettings = { overlay = LauncherOverlay.LAUNCHER_SETTINGS },
                 onOpenLockScreen = { overlay = LauncherOverlay.LOCK_SCREEN }
             )

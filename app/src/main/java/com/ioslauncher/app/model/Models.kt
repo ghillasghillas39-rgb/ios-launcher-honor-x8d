@@ -42,6 +42,13 @@ data class IosNotification(
     val isOngoing: Boolean = false
 )
 
+data class MediaInfo(
+    val title: String = "Not Playing",
+    val artist: String = "",
+    val isPlaying: Boolean = false,
+    val hasActiveSession: Boolean = false
+)
+
 data class SystemStatus(
     val batteryLevel: Int = 85,
     val isCharging: Boolean = false,
@@ -54,6 +61,7 @@ data class SystemStatus(
     val isAirplaneMode: Boolean = false,
     val isDndOn: Boolean = false,
     val isRotationLocked: Boolean = true,
+    val isSilentMode: Boolean = false,
     val brightness: Float = 0.72f,
     val volume: Float = 0.55f
 )
